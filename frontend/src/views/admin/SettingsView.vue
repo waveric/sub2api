@@ -1158,7 +1158,7 @@
                     <Select
                       :modelValue="rule.action"
                       @update:modelValue="
-                        rule.action = $event as 'pass' | 'filter' | 'block'
+                        rule.action = $event as 'pass' | 'filter' | 'block' | 'force_fast'
                       "
                       :options="openaiFastPolicyActionOptions"
                     />
@@ -10116,6 +10116,7 @@ const openaiFastPolicyActionOptions = computed(() => [
   { value: "pass", label: t("admin.settings.openaiFastPolicy.actionPass") },
   { value: "filter", label: t("admin.settings.openaiFastPolicy.actionFilter") },
   { value: "block", label: t("admin.settings.openaiFastPolicy.actionBlock") },
+  { value: "force_fast", label: t("admin.settings.openaiFastPolicy.actionForceFast") },
 ]);
 
 const openaiFastPolicyScopeOptions = computed(() => [

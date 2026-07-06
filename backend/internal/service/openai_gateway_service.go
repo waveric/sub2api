@@ -7266,9 +7266,6 @@ func (s *OpenAIGatewayService) evaluateOpenAIFastPolicy(ctx context.Context, acc
 		return BetaPolicyActionPass, ""
 	}
 	tier := strings.ToLower(strings.TrimSpace(serviceTier))
-	if tier == "" {
-		return BetaPolicyActionPass, ""
-	}
 	settings := openAIFastPolicySettingsFromContext(ctx)
 	if settings == nil {
 		fetched, err := s.settingService.GetOpenAIFastPolicySettings(ctx)
@@ -7295,7 +7292,13 @@ func evaluateOpenAIFastPolicyWithSettings(settings *OpenAIFastPolicySettings, ac
 			continue
 		}
 		ruleTier := strings.ToLower(strings.TrimSpace(rule.ServiceTier))
-		if ruleTier != "" && ruleTier != OpenAIFastTierAny && ruleTier != tier {
+		if tier == "" {
+			// 请求未带 service_tier 时只允许 force_fast 命中，
+			// 避免 pass/filter/block 规则意外匹配空 tier。
+			if rule.Action != BetaPolicyActionForceFast {
+				continue
+			}
+		} else if ruleTier != "" && ruleTier != OpenAIFastTierAny && ruleTier != tier {
 			continue
 		}
 		eff := BetaPolicyRule{
@@ -7356,13 +7359,13 @@ func (s *OpenAIGatewayService) applyOpenAIFastPolicyToBody(ctx context.Context, 
 		return body, nil
 	}
 	rawTier := gjson.GetBytes(body, "service_tier").String()
-	if rawTier == "" {
-		return body, nil
-	}
 	normTier := normalizedOpenAIServiceTierValue(rawTier)
-	if normTier == "" {
+	// normTier 为空但 rawTier 非空表示未知 tier 值——上层
+	// normalizeResponsesBodyServiceTier 已从 body 中删除，此处直接透传。
+	if normTier == "" && rawTier != "" {
 		return body, nil
 	}
+
 	action, errMsg := s.evaluateOpenAIFastPolicy(ctx, account, model, normTier)
 	switch action {
 	case BetaPolicyActionBlock:
@@ -7377,9 +7380,15 @@ func (s *OpenAIGatewayService) applyOpenAIFastPolicyToBody(ctx context.Context, 
 			return body, fmt.Errorf("strip service_tier from body: %w", err)
 		}
 		return trimmed, nil
+	case BetaPolicyActionForceFast:
+		updated, err := sjson.SetBytes(body, "service_tier", "priority")
+		if err != nil {
+			return body, fmt.Errorf("force service_tier to priority: %w", err)
+		}
+		return updated, nil
 	default:
 		// pass：把别名（如 "fast"）写回为规范值（"priority"）。
-		if normTier == rawTier {
+		if normTier == "" || normTier == rawTier {
 			return body, nil
 		}
 		updated, err := sjson.SetBytes(body, "service_tier", normTier)
@@ -7453,13 +7462,12 @@ func (s *OpenAIGatewayService) applyOpenAIFastPolicyToWSResponseCreate(
 		return frame, nil, nil
 	}
 	rawTier := gjson.GetBytes(frame, "service_tier").String()
-	if rawTier == "" {
-		return frame, nil, nil
-	}
 	normTier := normalizedOpenAIServiceTierValue(rawTier)
-	if normTier == "" {
+	// normTier 为空但 rawTier 非空表示未知 tier，上层已剥离。
+	if normTier == "" && rawTier != "" {
 		return frame, nil, nil
 	}
+
 	action, errMsg := s.evaluateOpenAIFastPolicy(ctx, account, model, normTier)
 	switch action {
 	case BetaPolicyActionBlock:
@@ -7474,8 +7482,14 @@ func (s *OpenAIGatewayService) applyOpenAIFastPolicyToWSResponseCreate(
 			return frame, nil, fmt.Errorf("strip service_tier from ws frame: %w", err)
 		}
 		return trimmed, nil, nil
+	case BetaPolicyActionForceFast:
+		updated, err := sjson.SetBytes(frame, "service_tier", "priority")
+		if err != nil {
+			return frame, nil, fmt.Errorf("force service_tier to priority in ws frame: %w", err)
+		}
+		return updated, nil, nil
 	default:
-		if normTier == rawTier {
+		if normTier == "" || normTier == rawTier {
 			return frame, nil, nil
 		}
 		updated, err := sjson.SetBytes(frame, "service_tier", normTier)

@@ -6684,6 +6684,7 @@ export default {
         actionPass: 'Pass (keep service_tier)',
         actionFilter: 'Filter (remove service_tier)',
         actionBlock: 'Block (reject request)',
+	        actionForceFast: 'Force Fast (inject service_tier=priority)',
         scope: 'Scope',
         scopeAll: 'All accounts',
         scopeOAuth: 'OAuth only',

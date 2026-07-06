@@ -6838,6 +6838,7 @@ export default {
         actionPass: '透传（保留 service_tier）',
         actionFilter: '过滤（移除 service_tier）',
         actionBlock: '拦截（拒绝请求）',
+	        actionForceFast: '强制 Fast（注入 service_tier=priority）',
         scope: '生效范围',
         scopeAll: '全部账号',
         scopeOAuth: '仅 OAuth 账号',
